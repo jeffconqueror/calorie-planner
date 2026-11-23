@@ -876,6 +876,7 @@ button,select,a,summary{transition:background-color .18s ease,border-color .18s 
   .flag{flex-direction:column;gap:4px}
   .flag__icon{font-size:11px;letter-spacing:.06em;padding:0}
 }
+.app-template-label{display:block;font-size:12px;color:var(--ink-2);margin:6px 0 8px}.app-template-select{width:100%;padding:13px;border:1px solid var(--rule-2);border-radius:12px;background:var(--panel-2);color:var(--ink);font:inherit;margin-bottom:14px}
 </style>
 
 <header class="app-mobile app-header wrap"><div><h1 id="appTitle">Load</h1><p id="appSubtitle"></p></div><button type="button" id="appSettings" aria-label="Settings"></button></header>
@@ -1563,8 +1564,8 @@ var EN = {
   aDailyBudget:"Daily calorie target",
   aDaysDone:"days this week",
   aSessionsTotal:"workouts total",
-  aYourWeek:"Your weekly routine",
-  aRoutineHint:"Monday off · six lifting days. Edit set counts below. Saturday: 3 sets for each chest/back exercise; Sunday: 3 sets per delt head. Weights are copied only from your recorded workouts, never from planning estimates.",
+  aYourWeek:"Training templates",
+  aRoutineHint:"Cycle: back → upper chest + shoulders → quads → back → upper chest + shoulders → hamstrings + abs. Rest whenever needed and choose a template each session. Sets and exercise order are editable.",
   aUseFrequency:"Use 6 lifting days in calorie planning",
   aThisMonth:"This month",
   aThisWeek:"Days this week",
@@ -2150,8 +2151,8 @@ var ZH = {
   aDailyBudget:"每日热量目标",
   aDaysDone:"本周训练天数",
   aSessionsTotal:"累计训练",
-  aYourWeek:"我的每周训练",
-  aRoutineHint:"周一休息，周二至周日训练。组数可直接修改。周六胸背四个动作各 3 组；周日肩前中后束各 3 组。重量仅沿用实际历史记录，不会把力量基准当作训练数据。",
+  aYourWeek:"训练模板",
+  aRoutineHint:"循环参考：背 → 上胸肩 → 腿前侧 → 背 → 上胸肩 → 腿后侧＋腹肌。休息日自由安排，每次手动选择模板；组数和动作顺序都可以修改。",
   aUseFrequency:"将热量计划的力量频率设为每周 6 天",
   aThisMonth:"本月训练",
   aThisWeek:"本周训练天数",
@@ -2868,7 +2869,7 @@ var PHASE_PLAN = [
    first day of a plan reads as day 2 any afternoon. */
 var today = (function(){ var d = new Date(); d.setHours(0,0,0,0); return d; })();
 /* User's weekly routine; no personal measurements or history are embedded. */
-function weeklyRoutine(){
+function legacyWeeklyRoutine(){
   return [
     {day:2,zh:'腿前侧',en:'Quads',ex:[['squat','深蹲','Squat',4,'quads'],['legpress','倒蹬','Leg press',3,'quads'],['extension','腿屈伸','Leg extension',4,'quads']]},
     {day:3,zh:'胸 · 重量',en:'Chest · heavy',ex:[['bench','平板卧推','Flat bench press',4,'chest'],['incline','上斜卧推','Incline press',4,'chest'],['lowerchest','下胸','Lower chest',4,'chest'],['lateral','中束','Lateral delts',3,'shoulders'],['triceps','三头','Triceps',6,'arms'],['abs','腹肌','Abs',9,'core']]},
@@ -2878,14 +2879,23 @@ function weeklyRoutine(){
     {day:0,zh:'肩膀 + 手臂 + 腹肌',en:'Shoulders · arms · abs',ex:[['front','前束','Front delts',3,'shoulders'],['lateral','中束','Lateral delts',3,'shoulders'],['rear','后束','Rear delts',3,'shoulders'],['triceps','三头','Triceps',6,'arms'],['abs','腹肌','Abs',9,'core']]}
   ];
 }
+// Template IDs are stable identifiers, not weekdays. New IDs avoid old set overrides.
+function weeklyRoutine(){
+  return [
+    {day:10,zh:'背',en:'Back',ex:[['pull','引体向上','Pull-up',4,'back'],['singlehighrow','单臂高位划船','Single-arm high row',4,'back'],['tbarrow','T 杠划船','T-bar row',4,'back'],['seatedrow','坐姿划船','Seated row',4,'back'],['rear','肩膀后束','Rear delts',4,'shoulders'],['biceps','二头','Biceps',4,'arms']]},
+    {day:11,zh:'上胸 + 肩',en:'Upper chest + shoulders',ex:[['smithincline','史密斯上斜推胸','Smith incline press',4,'chest'],['dbshoulder','哑铃推肩','Dumbbell shoulder press',4,'shoulders'],['cablelateral','绳索侧平举','Cable lateral raise',4,'shoulders'],['dbfront','哑铃前平举','Dumbbell front raise',4,'shoulders'],['dblateral','哑铃侧平举','Dumbbell lateral raise',4,'shoulders'],['triceps','三头','Triceps',4,'arms']]},
+    {day:12,zh:'腿前侧',en:'Quads',ex:[['squat','深蹲','Squat',4,'quads'],['legpress','倒蹬','Leg press',3,'quads'],['extension','腿屈伸','Leg extension',4,'quads']]},
+    {day:13,zh:'腿后侧 + 腹肌',en:'Hamstrings + abs',ex:[['dbstiff','哑铃直腿硬拉','Dumbbell stiff-leg deadlift',4,'hamstrings'],['lyingcurl','俯卧腿弯举','Lying leg curl',4,'hamstrings'],['seatedcurl','坐姿腿弯举','Seated leg curl',4,'hamstrings'],['adduction','夹腿','Hip adduction',4,'adductors'],['abs','腹肌','Abs',4,'core']]}
+  ];
+}
 function cleanRoutineSets(value){
   var out={}; if(!value || typeof value!=='object')return out;
-  weeklyRoutine().forEach(function(r){r.ex.forEach(function(e){var k=r.day+'-'+e[0],n=value[k];if(Number.isInteger(n)&&n>=1&&n<=30)out[k]=n;});});return out;
+  legacyWeeklyRoutine().concat(weeklyRoutine()).forEach(function(r){r.ex.forEach(function(e){var k=r.day+'-'+e[0],n=value[k];if(Number.isInteger(n)&&n>=1&&n<=30)out[k]=n;});});return out;
 }
 function routineCount(r,e){return S.routineSets[r.day+'-'+e[0]] || e[3];}
 function routineTitle(r){return r ? (L==='zh'?r.zh:r.en) : t('aRest');}
 function routineExerciseName(e){return L==='zh'?e[1]:e[2];}
-function routineExercise(key){var id=key.replace(/^routine:/,'');var found=null;weeklyRoutine().forEach(function(r){r.ex.forEach(function(e){if(e[0]===id)found=e;});});return found;}
+function routineExercise(key){var id=key.replace(/^routine:/,'');var found=null;legacyWeeklyRoutine().concat(weeklyRoutine()).forEach(function(r){r.ex.forEach(function(e){if(e[0]===id)found=e;});});return found;}
 function routineWorkout(day,date){
   var r=weeklyRoutine().find(function(x){return x.day===day;});if(!r)return null;
   var w=journalBlank();w.date=date||iso(new Date());w.name=routineTitle(r);
@@ -4508,7 +4518,7 @@ $('#checkBody').addEventListener('keydown', function(e){
   if(tr){ e.preventDefault(); pickCheckpoint(tr); }
 });
 
-var appScreen='home',appDay=iso(new Date()),appExercise=0,appProfile=null,restUntil=0;
+var appScreen='home',appDay=iso(new Date()),appExercise=0,appProfile=null,restUntil=0,appTemplate=10;
 function appIcon(name){
   var paths={home:'M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9',plan:'M5 5h14v16H5zM8 3v4m8-4v4M5 11h14',workout:'M7 7v10m10-10v10M3 9v6m18-6v6M7 12h10',stats:'M5 21V11m7 10V3m7 18V7',nutrition:'M5 3v7m3-7v7M3 7h7M6 10v11M18 3v18m0-18c-5 4-5 10 0 10',settings:'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'};
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
@@ -4527,7 +4537,7 @@ function appSpark(entries){
 function renderApp(){
   if(appProfile!==P.active){appProfile=P.active;appExercise=0;restUntil=0;}
   var now=iso(new Date()),date=parseISO(appDay)||new Date(),monday=new Date(date);monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
-  var routine=weeklyRoutine().find(function(r){return r.day===date.getDay();}),days=['aSun','aMon','aTue','aWed','aThu','aFri','aSat'];
+  var routine=weeklyRoutine().find(function(r){return r.day===appTemplate;})||weeklyRoutine()[0],days=['aSun','aMon','aTue','aWed','aThu','aFri','aSat'];
   $('#appTitle').textContent=appScreen==='home'?'Load':t('a'+appScreen[0].toUpperCase()+appScreen.slice(1));
   $('#appSubtitle').textContent=appScreen==='home'?new Date().toLocaleDateString(L==='zh'?'zh-CN':'en-US',{weekday:'long',month:'long',day:'numeric'}):t('aSubtitle');
   $('#appSettings').innerHTML=appIcon('settings');$('#appSettings').setAttribute('aria-label',t('aSettings'));
@@ -4535,15 +4545,15 @@ function renderApp(){
   var week=journalWeek(S.workouts,now),entries=Object.entries(S.log.entries||{}).filter(function(e){return journalDate(e[0])&&e[0]<=now&&Number.isFinite(e[1]);}).sort(function(a,b){return a[0].localeCompare(b[0]);}),latest=entries[entries.length-1];
   var calendar='<div class="app-between"><button type="button" data-app-week="-1" aria-label="'+esc(t('aPrevWeek'))+'">‹</button><span>'+esc(iso(monday)+' — '+iso(addDays(monday,6)))+'</span><button type="button" data-app-week="1" aria-label="'+esc(t('aNextWeek'))+'">›</button></div><div class="app-week">'+Array.from({length:7},function(_,i){var d=addDays(monday,i),key=iso(d),done=S.workouts.some(function(w){return w.date===key;});return '<button type="button" data-app-date="'+key+'" aria-pressed="'+(key===appDay)+'"><small>'+esc(t(days[d.getDay()]))+'</small><b>'+d.getDate()+'</b><i class="'+(done?'is-done':'')+'"></i></button>';}).join('')+'</div>';
   var total=routine?routine.ex.reduce(function(n,e){return n+routineCount(routine,e);},0):0;
-  $('#appHome').innerHTML='<div class="app-card">'+calendar+'<div class="app-today"><div class="app-badge">'+appIcon('workout')+'</div><div><small>'+esc(appDay===now?t('aToday'):appDay)+'</small><h3>'+esc(routineTitle(routine))+'</h3><p>'+esc(routine?routine.ex.length+' '+t('aExercises')+' · '+total+' '+t('jWorkSets'):t('aRestHint'))+'</p></div>'+(routine?'<button type="button" class="app-start" data-routine-start="'+routine.day+'" data-date="'+appDay+'">'+esc(t('aStart'))+'</button>':'')+'</div></div>'+
+  $('#appHome').innerHTML='<div class="app-card">'+calendar+'<label class="app-template-label" for="appTemplate">'+esc(L==='zh'?'本次训练模板':'Choose this session')+'</label><select id="appTemplate" class="app-template-select">'+weeklyRoutine().map(function(r){return '<option value="'+r.day+'" '+(r.day===routine.day?'selected':'')+'>'+esc(routineTitle(r))+'</option>';}).join('')+'</select>'+'<div class="app-today"><div class="app-badge">'+appIcon('workout')+'</div><div><small>'+esc(appDay===now?t('aToday'):appDay)+'</small><h3>'+esc(routineTitle(routine))+'</h3><p>'+esc(routine?routine.ex.length+' '+t('aExercises')+' · '+total+' '+t('jWorkSets'):t('aRestHint'))+'</p></div>'+(routine?'<button type="button" class="app-start" data-routine-start="'+routine.day+'" data-date="'+appDay+'">'+esc(t('aStart'))+'</button>':'')+'</div></div>'+
     (S.workoutDraft?'<button type="button" class="app-card app-resume" data-app-screen="workout">'+appIcon('workout')+'<span>'+esc(t('aResume')+' · '+(S.workoutDraft.name||t('jWorkout')))+'</span><b>→</b></button>':'')+
     '<div class="app-card"><div class="app-between"><span class="app-muted">'+esc(t('aBodyWeight'))+'</span>'+appButton('settings','+ '+t('pnWeighIn'))+'</div><div class="app-number">'+wShow(latest?latest[1]:S.weightKg,1)+' <small>'+wUnit()+'</small></div><p class="app-target">'+esc(t('aGoal')+' '+wShow(S.targetKg,1)+' '+wUnit())+'</p>'+appSpark(entries.slice(-45))+'</div>'+
     '<div class="app-card"><div class="app-between"><span class="app-muted">'+esc(t('aDailyBudget'))+'</span>'+appButton('nutrition',t('aNutrition')+' →')+'</div><div class="app-number">'+Math.round(C.intake)+' <small>kcal</small></div><div class="app-macros"><span>'+esc(t('mProtein'))+'<b>'+Math.round(C.protein)+' g</b></span><span>'+esc(t('mCarbs'))+'<b>'+Math.round(C.carbG)+' g</b></span><span>'+esc(t('mFat'))+'<b>'+Math.round(C.fatG)+' g</b></span></div></div>'+
-    '<button type="button" class="app-card app-resume" data-app-screen="stats">'+appIcon('stats')+'<span><b>'+week.days+' / 6 '+esc(t('aDaysDone'))+'</b><small>'+S.workouts.length+' '+esc(t('aSessionsTotal'))+'</small></span><b>→</b></button>';
-  $('#routinePlan').innerHTML='<div class="section__hd"><h2>'+esc(t('aYourWeek'))+'</h2></div><p class="app-muted">'+esc(t('aRoutineHint'))+'</p><div class="app-plan-tools">'+(C.gymDays!==6?'<button type="button" id="appUseFrequency">'+esc(t('aUseFrequency'))+'</button>':'')+'</div><div class="routine-grid"><div class="app-card routine-rest"><span class="app-kicker">'+esc(t('aMon'))+'</span><h3>'+esc(t('aRest'))+'</h3><p class="app-muted">'+esc(t('aRestHint'))+'</p></div>'+weeklyRoutine().map(function(r){return '<details class="app-card routine-day"'+(r.day===new Date().getDay()?' open':'')+'><summary><span class="app-kicker">'+esc(t(days[r.day]))+'</span><h3>'+esc(routineTitle(r))+'</h3><span class="app-muted">'+r.ex.reduce(function(n,e){return n+routineCount(r,e);},0)+' '+esc(t('jWorkSets'))+' · '+r.ex.length+' '+esc(t('aExercises'))+'</span></summary><div class="routine-list">'+r.ex.map(function(e){return '<label><span>'+esc(routineExerciseName(e))+'</span><input type="number" min="1" max="30" step="1" value="'+routineCount(r,e)+'" data-routine-count="'+r.day+'-'+e[0]+'" aria-label="'+esc(t(days[r.day])+' '+routineExerciseName(e)+' '+t('trainingSets'))+'"><small>'+esc(t('trainingSets'))+'</small></label>';}).join('')+'</div><button type="button" class="app-primary" data-routine-start="'+r.day+'">'+esc(t('aStartToday'))+'</button></details>';}).join('')+'</div>';
+    '<button type="button" class="app-card app-resume" data-app-screen="stats">'+appIcon('stats')+'<span><b>'+week.days+' '+esc(t('aDaysDone'))+'</b><small>'+S.workouts.length+' '+esc(t('aSessionsTotal'))+'</small></span><b>→</b></button>';
+  $('#routinePlan').innerHTML='<div class="section__hd"><h2>'+esc(L==='zh'?'训练模板':'Training templates')+'</h2></div><p class="app-muted">'+esc(t('aRoutineHint'))+'</p><div class="routine-grid">'+weeklyRoutine().map(function(r){return '<details class="app-card routine-day"><summary><span class="app-kicker">'+esc(L==='zh'?'自由选择':'CHOOSE ANY DAY')+'</span><h3>'+esc(routineTitle(r))+'</h3><span class="app-muted">'+r.ex.reduce(function(n,e){return n+routineCount(r,e);},0)+' '+esc(t('jWorkSets'))+' · '+r.ex.length+' '+esc(t('aExercises'))+'</span></summary><div class="routine-list">'+r.ex.map(function(e){return '<label><span>'+esc(routineExerciseName(e))+'</span><input type="number" min="1" max="30" step="1" value="'+routineCount(r,e)+'" data-routine-count="'+r.day+'-'+e[0]+'" aria-label="'+esc(routineTitle(r)+' '+routineExerciseName(e)+' '+t('trainingSets'))+'"><small>'+esc(t('trainingSets'))+'</small></label>';}).join('')+'</div><button type="button" class="app-primary" data-routine-start="'+r.day+'">'+esc(t('aStartToday'))+'</button></details>';}).join('')+'</div>';
   var thisMonth=S.workouts.filter(function(w){return w.date.slice(0,7)===now.slice(0,7)&&w.date<=now;}).length;
   var cells=Array.from({length:84},function(_,i){var d=iso(addDays(new Date(),i-83)),n=S.workouts.filter(function(w){return w.date===d;}).reduce(function(a,w){return a+workoutStats(w).sets;},0);return '<span style="--heat:'+(!n?'#292929':n<10?'#176a34':n<20?'#219c48':'#2dd363')+'" title="'+d+' · '+n+' '+esc(t('jWorkSets'))+'" aria-label="'+d+' · '+n+' '+esc(t('jWorkSets'))+'"></span>';}).join('');
-  $('#appStats').innerHTML='<div class="app-stat-grid">'+[[t('aSessionsTotal'),S.workouts.filter(function(w){return w.date<=now;}).length],[t('aThisMonth'),thisMonth],[t('aThisWeek'),week.days+'/6'],[t('jWorkSets'),week.sets]].map(function(p){return '<div class="app-card"><small>'+esc(p[0])+'</small><strong>'+p[1]+'</strong></div>';}).join('')+'</div><div class="app-card"><h3>'+esc(t('aActivity'))+'</h3><p class="app-muted">'+esc(t('aActivityHint'))+'</p><div class="app-heat">'+cells+'</div><div class="app-between app-muted"><span>'+esc(iso(addDays(new Date(),-83)))+'</span><span>'+esc(now)+'</span></div></div><div class="app-card"><h3>'+esc(t('aWeekVolume'))+'</h3><div class="app-number">'+Math.round(journalOut(week.volume))+' <small>'+wUnit()+' × '+esc(t('trainingReps'))+'</small></div><p class="app-muted">'+esc(t('aVolumeHint'))+'</p></div>';
+  $('#appStats').innerHTML='<div class="app-stat-grid">'+[[t('aSessionsTotal'),S.workouts.filter(function(w){return w.date<=now;}).length],[t('aThisMonth'),thisMonth],[t('aThisWeek'),week.days],[t('jWorkSets'),week.sets]].map(function(p){return '<div class="app-card"><small>'+esc(p[0])+'</small><strong>'+p[1]+'</strong></div>';}).join('')+'</div><div class="app-card"><h3>'+esc(t('aActivity'))+'</h3><p class="app-muted">'+esc(t('aActivityHint'))+'</p><div class="app-heat">'+cells+'</div><div class="app-between app-muted"><span>'+esc(iso(addDays(new Date(),-83)))+'</span><span>'+esc(now)+'</span></div></div><div class="app-card"><h3>'+esc(t('aWeekVolume'))+'</h3><div class="app-number">'+Math.round(journalOut(week.volume))+' <small>'+wUnit()+' × '+esc(t('trainingReps'))+'</small></div><p class="app-muted">'+esc(t('aVolumeHint'))+'</p></div>';
   renderWorkoutFocus();
 }
 function renderWorkoutFocus(){
@@ -4570,7 +4580,7 @@ document.addEventListener('click',function(ev){
   if(b.dataset.rest!=null){restUntil=Number(b.dataset.rest)?Date.now()+Number(b.dataset.rest)*1000:0;updateRestClock();return;}
   if(b.id==='appUseFrequency'){S.gymDays=6;render();}
 });
-document.addEventListener('change',function(ev){var el=ev.target;if(el.dataset.routineCount){var n=Number(el.value);if(!Number.isInteger(n)||n<1||n>30){el.value=S.routineSets[el.dataset.routineCount]||'';return;}S.routineSets[el.dataset.routineCount]=n;save();renderApp();}});
+document.addEventListener('change',function(ev){var el=ev.target;if(el.id==='appTemplate'){appTemplate=Number(el.value);renderApp();return;}if(el.dataset.routineCount){var n=Number(el.value);if(!Number.isInteger(n)||n<1||n>30){el.value=S.routineSets[el.dataset.routineCount]||'';return;}S.routineSets[el.dataset.routineCount]=n;save();renderApp();}});
 setInterval(updateRestClock,1000);
 
 document.body.dataset.screen='home';
@@ -4594,7 +4604,7 @@ function renderJournal(){
   var week=journalWeek(S.workouts,iso(new Date()));
   $('#journalSummary').textContent=t('jWeekSummary',week.first,week.last,week.days,C.gymDays,week.sets,Math.round(journalOut(week.volume)),journalUnit());
   var choices=(SPLITS[C.gymDays]||[]).filter(function(k){return SESSION[k].lifts.length;});
-  $('#journalTemplate').innerHTML='<option value="">'+esc(t('jBlank'))+'</option>'+weeklyRoutine().map(function(r){return '<option value="routine:'+r.day+'">'+esc(t(['aSun','aMon','aTue','aWed','aThu','aFri','aSat'][r.day])+' · '+routineTitle(r))+'</option>';}).join('')+choices.map(function(k,i){return '<option value="'+k+'">'+esc(t('dayN',i+1)+' · '+t('ses_'+k))+'</option>';}).join('');
+  $('#journalTemplate').innerHTML='<option value="">'+esc(t('jBlank'))+'</option>'+weeklyRoutine().map(function(r){return '<option value="routine:'+r.day+'">'+esc(routineTitle(r))+'</option>';}).join('')+choices.map(function(k,i){return '<option value="'+k+'">'+esc(t('dayN',i+1)+' · '+t('ses_'+k))+'</option>';}).join('');
   var w=S.workoutDraft; $('#journalEditor').hidden=!w;
   if(w){
     var field=function(key,label,type,value,attrs){return '<label>'+esc(label)+'<input data-j-field="'+key+'" type="'+type+'" value="'+esc(value==null?'':value)+'" '+(attrs||'')+'></label>';};

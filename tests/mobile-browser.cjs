@@ -13,15 +13,20 @@ const assert=require('assert'),fs=require('fs'),http=require('http');
   fs.mkdirSync('artifacts',{recursive:true});
   await page.locator('#appNav [data-app-screen="home"]').click();await page.screenshot({path:'artifacts/mobile-home.png',fullPage:true});
   assert.ok(!(await page.locator('#appHome').textContent()).includes('undefined'));
+  assert.equal(await page.locator('#appTemplate option').count(),4);
+  await page.locator('#appTemplate').selectOption('13');
+  await page.locator('[data-app-date]').first().click();
+  assert.equal(await page.locator('#appTemplate').inputValue(),'13','calendar does not choose a workout');
+  assert.equal(await page.locator('#appHome [data-routine-start]').getAttribute('data-routine-start'),'13');
   if(process.argv[2]){assert.ok((await page.locator('#appHome').textContent()).includes('1950'));assert.ok((await page.locator('#appHome').textContent()).includes('77.2'));}
   await page.locator('#appNav [data-app-screen="plan"]').click();
   const counts=await page.locator('.routine-day').evaluateAll(nodes=>nodes.map(n=>Array.from(n.querySelectorAll('input')).reduce((a,x)=>a+Number(x.value),0)));
-  assert.deepEqual(counts,[11,30,19,16,18,24]);
+  assert.deepEqual(counts,[24,24,11,20]);
   await page.screenshot({path:'artifacts/mobile-plan.png',fullPage:true});
-  const tuesday=page.locator('.routine-day').filter({has:page.locator('[data-routine-start="2"]')});
-  await tuesday.locator('summary').click();await tuesday.locator('[data-routine-count="2-squat"]').fill('5');await tuesday.locator('[data-routine-count="2-squat"]').dispatchEvent('change');
+  const tuesday=page.locator('.routine-day').filter({has:page.locator('[data-routine-start="12"]')});
+  await tuesday.locator('summary').click();await tuesday.locator('[data-routine-count="12-squat"]').fill('5');await tuesday.locator('[data-routine-count="12-squat"]').dispatchEvent('change');
   if(!(await tuesday.getAttribute('open')))await tuesday.locator('summary').click();
-  await tuesday.locator('[data-routine-start="2"]').click();
+  await tuesday.locator('[data-routine-start="12"]').click();
   assert.equal(await page.locator('.journal-exercise.is-active [data-j-set="done"]').count(),5);
   assert.equal(await page.locator('.journal-exercise:visible').count(),1);
   const first=page.locator('.journal-exercise.is-active [data-j-set="weightKg"]').first();await first.fill('100');
@@ -40,8 +45,8 @@ const assert=require('assert'),fs=require('fs'),http=require('http');
   await page.locator('#appNav [data-app-screen="stats"]').click();assert.equal(await page.locator('#journalHistory details').count(),1);assert.ok((await page.locator('#appStats').textContent()).includes('615'));
   await page.screenshot({path:'artifacts/mobile-stats.png',fullPage:true});
   await page.locator('#appNav [data-app-screen="nutrition"]').click();assert.equal(await page.locator('#heroKcal').isVisible(),true);if(process.argv[2])assert.equal(await page.locator('#heroKcal').inputValue(),'1950');
-  await page.locator('#appSettings').click();await page.locator('#backupToggle').click();const backed=JSON.parse(await page.locator('#backupText').inputValue());assert.equal(backed.routineSets['2-squat'],5);assert.equal(backed.workouts[0].exercises[0].sets[0].weightKg,102.5);
+  await page.locator('#appSettings').click();await page.locator('#backupToggle').click();const backed=JSON.parse(await page.locator('#backupText').inputValue());assert.equal(backed.routineSets['12-squat'],5);assert.equal(backed.workouts[0].exercises[0].sets[0].weightKg,102.5);
   for(const width of [360,390,430,700]){await page.setViewportSize({width,height:844});for(const screen of ['home','plan','workout','stats','nutrition']){await page.locator('#appNav [data-app-screen="'+screen+'"]').click();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow at '+width+' '+screen);}}
-  assert.deepEqual(errors,[]);console.log('Mobile: six exact routines, editable saved counts, focus navigation, step controls, timer, draft recovery, completed stats, nutrition and 360–700px layouts passed');
+  assert.deepEqual(errors,[]);console.log('Mobile: four manual templates, editable saved counts, focus navigation, step controls, timer, draft recovery, completed stats, nutrition and 360–700px layouts passed');
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exit(1);});
