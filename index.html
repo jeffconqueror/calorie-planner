@@ -1231,7 +1231,7 @@ button,select,a,summary{transition:background-color .18s ease,border-color .18s 
       <span class="section__spec" id="recWho"></span>
     </div>
     <div class="chartgrid">
-      <div class="panel">
+      <div class="panel" id="weighPanel">
         <div class="panel__hd"><h3 data-i18n="pnWeighIn">Weigh-in</h3><span class="panel__tag" id="recTag"></span></div>
         <div class="panel__bd">
           <div id="profileRow" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px">
@@ -1697,6 +1697,10 @@ var EN = {
   pnWeighIn:'Weigh-in', pnWeekLog:'Week by week', pnWeekLogTag:'measured vs planned',
   recNotStarted:'not started', recDayOf: function(a,b){ return 'day '+a+' of '+b; },
   bStartPlan:'Start today', bStopPlan:'Stop recording',
+  recPlanEnded:'Plan complete', recGoalReached:'Weight goal reached', recTracking:'Weight tracking only',
+  bContinueWeigh:'Continue tracking weight',
+  hContinueWeigh:'Keep logging your weight after the plan. Your existing entries and plan dates are kept.',
+  hTracking:'You can enter or edit weigh-ins for the last ten days.',
   hNotStarted:'Starting sets today as day one and moves the plan dates to match. From then on you log a weight each morning and the page holds it — the whole point of the record is that it survives a refresh.',
   hStarted:'Weigh in first thing, after the toilet, before food. Missing a day is fine — the weekly average carries it. Fill in any of the last ten days below.',
   wToday:'today', wWeekN: function(n){ return 'Week '+n; },
@@ -2284,6 +2288,10 @@ var ZH = {
   pnWeighIn:'称重', pnWeekLog:'逐周对照', pnWeekLogTag:'实测 vs 计划',
   recNotStarted:'尚未开始', recDayOf: function(a,b){ return '第 '+a+' 天 / 共 '+b+' 天'; },
   bStartPlan:'今天开始', bStopPlan:'停止记录',
+  recPlanEnded:'计划已结束', recGoalReached:'已达到目标体重', recTracking:'仅记录体重',
+  bContinueWeigh:'继续记体重',
+  hContinueWeigh:'结束后可以接着记体重，原计划的日期和已有记录都会保留。',
+  hTracking:'可以填写或修改最近十天的体重。',
   hNotStarted:'点击开始，今天就是第一天，计划日期也会随之调整。之后每天早上记一次体重，页面会替你保存下来——记录的意义就在于刷新之后它还在。',
   hStarted:'早上起床、上完厕所、吃东西之前称。漏记一天没关系，周平均会兜住。下面可以补填最近十天里的任意一天。',
   wToday:'今天', wWeekN: function(n){ return '第 '+n+' 周'; },
@@ -3092,6 +3100,7 @@ function syncProject(s){
   var out=Object.create(null),put=function(k,v){if(v!==undefined)out[k]={value:JSON.parse(JSON.stringify(v))};};
   syncConfigKeys().forEach(function(k){put('config/'+k,s[k]);});
   put('log/started',s.log&&s.log.started);
+  put('log/continuedOn',s.log&&s.log.continuedOn);
   Object.entries(s.log&&s.log.entries||{}).forEach(function(e){put('weight/'+e[0],e[1]);});
   (s.workouts||[]).forEach(function(w){put('workout/'+w.id,w);});
   Object.entries(s.nutritionLog||{}).forEach(function(e){if(healthValid(e[1]))put('nutrition/'+e[0],e[1]);});
@@ -3142,6 +3151,7 @@ function syncApplyRecords(state,records){
     if(v!==undefined)v=JSON.parse(JSON.stringify(v));
     if(type==='config'&&syncConfigKeys().indexOf(id)>=0)out[id]=v;
     else if(k==='log/started')out.log.started=v;
+    else if(k==='log/continuedOn'&&journalDate(v))out.log.continuedOn=v;
     else if(type==='weight'&&journalDate(id)&&typeof v==='number'&&isFinite(v)&&v>=20&&v<=400)out.log.entries[id]=v;
     else if(type==='workout'&&v&&v.id===id)out.workouts.push(v);
     else if(type==='nutrition'&&journalDate(id)&&healthValid(v))out.nutritionLog[id]=v;
@@ -3608,16 +3618,34 @@ function compute(){
   var dayTarget = mealCycle[foodCycleDay];
   var isTrain = foodCycleDay !== 'low';
 
-  /* Weekly averages from whatever has actually been weighed. A single
-     morning is mostly water; the week is the signal. */
-  var logWeeks = [], logCount = 0, todayKey = iso(today);
+  var started = !!S.log.started;
+  var todayKey = iso(today), startKey = iso(sd), endKey = iso(ed);
+  var continuedOn = started && journalDate(S.log.continuedOn) ? S.log.continuedOn : null;
+  var planEnded = started && datesOk && todayKey >= endKey;
+  var logCount = 0, latestPlanWeight = null;
+  Object.keys(S.log.entries).forEach(function(key){
+    if(!journalDate(key) || !Number.isFinite(S.log.entries[key])) return;
+    logCount++;
+    if(key >= startKey && key <= endKey && key <= todayKey && (!latestPlanWeight || key > latestPlanWeight)){
+      latestPlanWeight = key;
+    }
+  });
+  var goalReached = started && datesOk && S.mode === 'diet' && dW < 0 &&
+    latestPlanWeight && S.log.entries[latestPlanWeight] <= targetKg;
+  var recordStatus = continuedOn ? 'recTracking' : planEnded ? 'recPlanEnded' : goalReached ? 'recGoalReached' : null;
+
+  /* Keep the plan's weekly averages within the original recording period. */
+  var lastPlanDay = continuedOn && continuedOn < endKey ? continuedOn : endKey;
+  var logWeeks = [];
   var nWeeks = Math.ceil(weeks);
   for(var lw = 0; lw < nWeeks; lw++){
+    var from = addDays(sd, lw*7), to = addDays(from, 6);
+    if(datesOk && iso(from) > lastPlanDay) break;
+    if(datesOk && iso(to) > lastPlanDay) to = parseISO(lastPlanDay);
     var vals = [];
-    for(var ld = 0; ld < 7; ld++){
-      var kk = iso(addDays(sd, lw*7 + ld));
-      var v = S.log.entries[kk];
-      if(v != null && isFinite(v)){ vals.push(v); logCount++; }
+    for(var d = from; d <= to; d = addDays(d, 1)){
+      var v = S.log.entries[iso(d)];
+      if(Number.isFinite(v)) vals.push(v);
     }
     if(!vals.length) continue;
     var sum = 0;
@@ -3625,7 +3653,7 @@ function compute(){
     var midFrac = clamp((lw*7 + 3.5)/days, 0, 1);
     logWeeks.push({
       w: lw, n: vals.length, avg: sum/vals.length,
-      from: addDays(sd, lw*7), to: addDays(sd, lw*7 + 6),
+      from: from, to: to,
       plan: startKg + dW*midFrac
     });
   }
@@ -3645,7 +3673,6 @@ function compute(){
       offPace: Math.abs(actualRate - plannedRate) > Math.max(0.12, Math.abs(plannedRate)*0.4)
     };
   }
-  var started = !!(S.log && S.log.started);
   var dayIndex = started ? clamp(dayDiff(sd, today) + 1, 1, days) : 0;
 
   /* A long diet can clear the floor on average yet break at the end. */
@@ -3701,7 +3728,7 @@ function compute(){
     liveSplit:liveSplit, liveBlock:liveBlock, isTrain:isTrain,
     blockIdx:blockIdx, todayIdx:todayIdx,
     logWeeks:logWeeks, logCount:logCount, trend:trend, started:started,
-    dayIndex:dayIndex, todayKey:todayKey,
+    dayIndex:dayIndex, todayKey:todayKey, recordStatus:recordStatus, continuedOn:continuedOn, planEnded:planEnded,
     fatFloorG:fatFloorG,
     neural:neural, hyper:hyper, strPct:strPct,
     cheat:cheat, perDayRoom:perDayRoom, weeklyBank:weeklyBank, bankedCheats:bankedCheats,
@@ -3736,6 +3763,7 @@ function render(){
   if(renderInProgress){renderAgain=true;return;}
   renderInProgress=true;
   try{
+  today = parseISO(iso(new Date()));
   C = compute();
   applyStatic();
   renderControls();
@@ -4543,11 +4571,14 @@ function renderApp(){
   $('#appSettings').innerHTML=appIcon('settings');$('#appSettings').setAttribute('aria-label',t('aSettings'));
   $('#appNav').innerHTML=['home','plan','workout','stats','nutrition'].map(function(k){return '<button type="button" data-app-screen="'+k+'" aria-current="'+(appScreen===k?'page':'false')+'" class="'+(k==='workout'?'app-nav-workout':'')+'">'+appIcon(k)+'<span>'+esc(t('a'+k[0].toUpperCase()+k.slice(1)))+'</span></button>';}).join('');
   var week=journalWeek(S.workouts,now),entries=Object.entries(S.log.entries||{}).filter(function(e){return journalDate(e[0])&&e[0]<=now&&Number.isFinite(e[1]);}).sort(function(a,b){return a[0].localeCompare(b[0]);}),latest=entries[entries.length-1];
+  var weighLabel = C.recordStatus && !C.continuedOn ? t('bContinueWeigh') : '+ '+t('pnWeighIn');
+  var weightTarget = t('aGoal')+' '+wShow(C.targetKg,1)+' '+wUnit();
+  if(C.recordStatus) weightTarget += ' · '+t(C.recordStatus);
   var calendar='<div class="app-between"><button type="button" data-app-week="-1" aria-label="'+esc(t('aPrevWeek'))+'">‹</button><span>'+esc(iso(monday)+' — '+iso(addDays(monday,6)))+'</span><button type="button" data-app-week="1" aria-label="'+esc(t('aNextWeek'))+'">›</button></div><div class="app-week">'+Array.from({length:7},function(_,i){var d=addDays(monday,i),key=iso(d),done=S.workouts.some(function(w){return w.date===key;});return '<button type="button" data-app-date="'+key+'" aria-pressed="'+(key===appDay)+'"><small>'+esc(t(days[d.getDay()]))+'</small><b>'+d.getDate()+'</b><i class="'+(done?'is-done':'')+'"></i></button>';}).join('')+'</div>';
   var total=routine?routine.ex.reduce(function(n,e){return n+routineCount(routine,e);},0):0;
   $('#appHome').innerHTML='<div class="app-card">'+calendar+'<label class="app-template-label" for="appTemplate">'+esc(L==='zh'?'本次训练模板':'Choose this session')+'</label><select id="appTemplate" class="app-template-select">'+weeklyRoutine().map(function(r){return '<option value="'+r.day+'" '+(r.day===routine.day?'selected':'')+'>'+esc(routineTitle(r))+'</option>';}).join('')+'</select>'+'<div class="app-today"><div class="app-badge">'+appIcon('workout')+'</div><div><small>'+esc(appDay===now?t('aToday'):appDay)+'</small><h3>'+esc(routineTitle(routine))+'</h3><p>'+esc(routine?routine.ex.length+' '+t('aExercises')+' · '+total+' '+t('jWorkSets'):t('aRestHint'))+'</p></div>'+(routine?'<button type="button" class="app-start" data-routine-start="'+routine.day+'" data-date="'+appDay+'">'+esc(t('aStart'))+'</button>':'')+'</div></div>'+
     (S.workoutDraft?'<button type="button" class="app-card app-resume" data-app-screen="workout">'+appIcon('workout')+'<span>'+esc(t('aResume')+' · '+(S.workoutDraft.name||t('jWorkout')))+'</span><b>→</b></button>':'')+
-    '<div class="app-card"><div class="app-between"><span class="app-muted">'+esc(t('aBodyWeight'))+'</span>'+appButton('settings','+ '+t('pnWeighIn'))+'</div><div class="app-number">'+wShow(latest?latest[1]:S.weightKg,1)+' <small>'+wUnit()+'</small></div><p class="app-target">'+esc(t('aGoal')+' '+wShow(S.targetKg,1)+' '+wUnit())+'</p>'+appSpark(entries.slice(-45))+'</div>'+
+    '<div class="app-card"><div class="app-between"><span class="app-muted">'+esc(t('aBodyWeight'))+'</span><button type="button" data-app-weigh="true">'+esc(weighLabel)+'</button></div><div class="app-number">'+wShow(latest?latest[1]:S.weightKg,1)+' <small>'+wUnit()+'</small></div><p class="app-target">'+esc(weightTarget)+'</p>'+appSpark(entries.slice(-45))+'</div>'+
     '<div class="app-card"><div class="app-between"><span class="app-muted">'+esc(t('aDailyBudget'))+'</span>'+appButton('nutrition',t('aNutrition')+' →')+'</div><div class="app-number">'+Math.round(C.intake)+' <small>kcal</small></div><div class="app-macros"><span>'+esc(t('mProtein'))+'<b>'+Math.round(C.protein)+' g</b></span><span>'+esc(t('mCarbs'))+'<b>'+Math.round(C.carbG)+' g</b></span><span>'+esc(t('mFat'))+'<b>'+Math.round(C.fatG)+' g</b></span></div></div>'+
     '<button type="button" class="app-card app-resume" data-app-screen="stats">'+appIcon('stats')+'<span><b>'+week.days+' '+esc(t('aDaysDone'))+'</b><small>'+S.workouts.length+' '+esc(t('aSessionsTotal'))+'</small></span><b>→</b></button>';
   $('#routinePlan').innerHTML='<div class="section__hd"><h2>'+esc(L==='zh'?'训练模板':'Training templates')+'</h2></div><p class="app-muted">'+esc(t('aRoutineHint'))+'</p><div class="routine-grid">'+weeklyRoutine().map(function(r){return '<details class="app-card routine-day"><summary><span class="app-kicker">'+esc(L==='zh'?'自由选择':'CHOOSE ANY DAY')+'</span><h3>'+esc(routineTitle(r))+'</h3><span class="app-muted">'+r.ex.reduce(function(n,e){return n+routineCount(r,e);},0)+' '+esc(t('jWorkSets'))+' · '+r.ex.length+' '+esc(t('aExercises'))+'</span></summary><div class="routine-list">'+r.ex.map(function(e){return '<label><span>'+esc(routineExerciseName(e))+'</span><input type="number" min="1" max="30" step="1" value="'+routineCount(r,e)+'" data-routine-count="'+r.day+'-'+e[0]+'" aria-label="'+esc(routineTitle(r)+' '+routineExerciseName(e)+' '+t('trainingSets'))+'"><small>'+esc(t('trainingSets'))+'</small></label>';}).join('')+'</div><button type="button" class="app-primary" data-routine-start="'+r.day+'">'+esc(t('aStartToday'))+'</button></details>';}).join('')+'</div>';
@@ -4570,6 +4601,13 @@ function updateRestClock(){var el=$('#appRestClock');if(!el)return;var left=Math
 document.addEventListener('click',function(ev){
   var b=ev.target.closest('button');if(!b)return;
   if(b.dataset.appFinish){$('#journalEditor [data-j-action=finish]').click();return;}
+  if(b.dataset.appWeigh){
+    if(C.recordStatus && !C.continuedOn) continueWeighing();
+    appGo('settings');
+    $('#weighPanel').scrollIntoView({block:'start'});
+    focusTodayWeighIn();
+    return;
+  }
   if(b.dataset.appScreen){appGo(b.dataset.appScreen);return;}
   if(b.id==='appSettings'){appGo('settings');return;}
   if(b.dataset.appDate){appDay=b.dataset.appDate;renderApp();return;}
@@ -4942,7 +4980,11 @@ on('#cloudRecovery','click',function(){var copy=cloudRead('recovery');if(!copy)r
 window.addEventListener('online',cloudQueue);
 window.addEventListener('hashchange',cloudHandleLink);
 window.addEventListener('focus',cloudQueue);
-document.addEventListener('visibilitychange',function(){if(!document.hidden)cloudQueue();});
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden) return;
+  if(iso(new Date()) !== iso(today)) render();
+  cloudQueue();
+});
 setInterval(function(){if(!document.hidden)cloudSync();},30000);
 /* End cloud runtime. */
 
@@ -5546,6 +5588,16 @@ function renderArrangement(){
    Everything above is a projection. This is what actually happened: one
    weigh-in a day, averaged by week, held against the plan.               */
 
+function continueWeighing(){
+  S.log.continuedOn = C.planEnded ? iso(C.ed) : C.todayKey;
+  render();
+}
+
+function focusTodayWeighIn(){
+  var input = $('#weighBox [data-weigh="'+C.todayKey+'"]') || $('#startPlan');
+  if(input) input.focus({preventScroll:true});
+}
+
 function renderRecord(){
   var started = C.started;
 
@@ -5582,12 +5634,21 @@ function renderRecord(){
   }
 
   /* ── start / stop ── */
-  $('#recTag').textContent = started ? t('recDayOf', C.dayIndex, C.days) : t('recNotStarted');
+  var canContinue = C.recordStatus && !C.continuedOn;
+  $('#recTag').textContent = C.recordStatus ? t(C.recordStatus)
+    : started ? t('recDayOf', C.dayIndex, C.days) : t('recNotStarted');
   $('#startRow').innerHTML = started
-    ? '<button type="button" class="linkbtn" id="stopPlan">'+esc(t('bStopPlan'))+'</button>'
+    ? (canContinue ? '<button type="button" class="bigbtn" id="continueWeigh">'+esc(t('bContinueWeigh'))+'</button>' : '')+
+      '<button type="button" class="linkbtn" id="stopPlan">'+esc(t('bStopPlan'))+'</button>'
     : '<button type="button" class="bigbtn" id="startPlan">'+esc(t('bStartPlan'))+'</button>';
-  $('#startHelp').textContent = started ? t('hStarted') : t('hNotStarted');
+  $('#startHelp').textContent = t(C.continuedOn ? 'hTracking' : canContinue ? 'hContinueWeigh'
+    : started ? 'hStarted' : 'hNotStarted');
 
+  var cw = $('#continueWeigh');
+  if(cw) cw.addEventListener('click', function(){
+    continueWeighing();
+    focusTodayWeighIn();
+  });
   var sp = $('#startPlan');
   if(sp) sp.addEventListener('click', function(){
     /* starting means starting now, so the plan's week 0 is today */
@@ -5601,6 +5662,7 @@ function renderRecord(){
   if(st2) st2.addEventListener('click', function(){
     if(!confirm(t('pConfirmStop'))) return;
     S.log.started = null;
+    delete S.log.continuedOn;
     render();
   });
 
@@ -5609,7 +5671,7 @@ function renderRecord(){
   var rows = [];
   for(var i = 0; started && i < 10; i++){
     var d = addDays(today, -i);
-    if(dayDiff(C.sd, d) < 0 || dayDiff(d, C.ed) < 0) continue;
+    if(dayDiff(C.sd, d) < 0 || (!C.continuedOn && dayDiff(d, C.ed) < 0)) continue;
     var key = iso(d);
     var v = S.log.entries[key];
     var isToday = (key === C.todayKey);
@@ -5648,6 +5710,10 @@ function renderRecord(){
 
   /* ── is it working? ── */
   var tf = [];
+  if(C.recordStatus){
+    $('#logFlags').innerHTML = '';
+    return;
+  }
   if(!C.logWeeks.length){
     tf.push(flag('info', t('icLogging'), t('fLogNone')));
   } else if(!C.trend){
