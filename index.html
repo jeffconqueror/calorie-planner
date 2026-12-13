@@ -1707,7 +1707,7 @@ var EN = {
   aWeighOn: function(d){ return 'Weight on '+d; }, aClearWeigh:'Clear this weigh-in',
   lLogged:'Logged', lYours:'Your average', lPlan:'Plan', lDiff:'Difference',
   logEmpty:'Nothing logged yet.',
-  trajActual:'The dark line is what you actually weighed.',
+  trajActual:'The second line shows your measured weekly averages.',
   icLogging:'RECORD', icOnTrack:'ON TRACK', icOffTrack:'OFF PACE', icTwoWeeks:'GIVE IT TIME',
   icNoStore:'NOT SAVING',
   fLogNone:'Once you log a few mornings, the weekly averages appear here and go onto the chart next to the plan. Two weeks is the earliest anything can be read from them.',
@@ -2298,7 +2298,7 @@ var ZH = {
   aWeighOn: function(d){ return d+' 的体重'; }, aClearWeigh:'清除这次记录',
   lLogged:'已记录', lYours:'你的周均', lPlan:'计划值', lDiff:'差值',
   logEmpty:'还没有任何记录。',
-  trajActual:'深色的那条线是你实际称出来的体重。',
+  trajActual:'实测曲线显示每周已记录体重的平均值。',
   icLogging:'记录', icOnTrack:'进度正常', icOffTrack:'偏离节奏', icTwoWeeks:'再等等',
   icNoStore:'无法保存',
   fLogNone:'记录几天早晨之后，周平均就会出现在这里，并叠加到上面的曲线图上和计划做对比。至少要两周才能读出任何有意义的东西。',
@@ -3659,7 +3659,7 @@ function compute(){
     });
   }
 
-  // Keep the chart and pace calculations limited to the original plan.
+  // Extend the table and measured curve without changing plan pace calculations.
   var comparisonWeeks = logWeeks.slice();
   if(datesOk && lastPlanDay >= startKey && lastPlanDay < todayKey){
     var trackingStart = addDays(parseISO(lastPlanDay),1);
@@ -3673,6 +3673,7 @@ function compute(){
         trackingWeeks.set(offset,{w:nWeeks+offset,from:first,to:addDays(first,6),n:0,sum:0,plan:null});
       }
       var row = trackingWeeks.get(offset);
+      row.lastDate = key;
       row.sum += kg;
       row.n++;
     });
@@ -4149,9 +4150,13 @@ function renderTrajectory(){
   var corrB = dStart + sign*recSlow*dStart*wk;
 
   /* measured weekly averages, so plan and reality sit on one axis */
-  var actual = C.logWeeks.map(function(lw){
-    return {x:(lw.w*7 + 3.5)/7, y:wOut(lw.avg), n:lw.n, w:lw.w};
+  var actual = C.comparisonWeeks.map(function(lw){
+    var day = lw.lastDate ? dayDiff(C.sd,parseISO(lw.lastDate)) :
+      Math.min(lw.w*7 + 3.5,dayDiff(C.sd,lw.to));
+    return {x:day/7, y:wOut(lw.avg), w:lw.w};
   });
+  var span = Math.max(wk,actual.length ? actual[actual.length-1].x : 0);
+  var extra = actual.filter(function(a){return a.x>wk;});
   var av = actual.map(function(a){ return a.y; });
   var lo = Math.min.apply(null, [dStart,dTarget,corrA,corrB].concat(av));
   var hi = Math.max.apply(null, [dStart,dTarget,corrA,corrB].concat(av));
@@ -4161,13 +4166,13 @@ function renderTrajectory(){
   lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step;
   var dec = step < 1 ? 1 : (step % 1 ? 1 : 0);
 
-  function x(tt){ return m.l + (tt/Math.max(wk,0.01))*pw; }
+  function x(tt){ return m.l + (tt/Math.max(span,0.01))*pw; }
   function y(v){ return m.t + (1-(v-lo)/Math.max(hi-lo,0.01))*ph; }
 
   var ticks = [];
   for(var v = lo; v <= hi + step*1e-9; v += step) ticks.push(v);
-  var nx = Math.min(6, Math.max(2, Math.round(wk/2))), xt = [];
-  for(var i=0;i<=nx;i++) xt.push(wk*i/nx);
+  var nx = Math.min(6, Math.max(2, Math.round(span/2))), xt = [];
+  for(var i=0;i<=nx;i++) xt.push(span*i/nx);
 
   var AXIS = 'font-size:11px;fill:var(--ink-3);font-family:var(--f-disp);font-variant-numeric:tabular-nums';
   var s = '';
@@ -4186,7 +4191,7 @@ function renderTrajectory(){
   s += '<line x1="'+x(0)+'" y1="'+y(dStart)+'" x2="'+x(wk)+'" y2="'+y(dTarget)+'" style="stroke:var(--accent);stroke-width:2;stroke-linecap:round"/>';
   s += '<circle cx="'+x(0)+'" cy="'+y(dStart)+'" r="4" style="fill:var(--accent);stroke:var(--panel-2);stroke-width:2"/>';
   s += '<circle cx="'+x(wk)+'" cy="'+y(dTarget)+'" r="5" style="fill:var(--accent);stroke:var(--panel-2);stroke-width:2"/>';
-  s += '<text x="'+(x(wk)+10)+'" y="'+(y(dTarget)+5)+'" style="font-size:15px;font-weight:700;fill:var(--ink);font-family:var(--f-disp);font-variant-numeric:tabular-nums">'+dTarget.toFixed(1)+'</text>';
+  if(span===wk) s += '<text x="'+(x(wk)+10)+'" y="'+(y(dTarget)+5)+'" style="font-size:15px;font-weight:700;fill:var(--ink);font-family:var(--f-disp);font-variant-numeric:tabular-nums">'+dTarget.toFixed(1)+'</text>';
   if(C.phases){
     C.phases.forEach(function(pz, i){
       if(i === 0) return;
@@ -4199,43 +4204,48 @@ function renderTrajectory(){
          esc(t(C.phases[0].key))+'</text>';
   }
   if(actual.length){
-    var pts = actual.map(function(a){ return x(clamp(a.x,0,wk))+','+y(a.y); }).join(' ');
+    var pts = actual.map(function(a){ return x(a.x)+','+y(a.y); }).join(' ');
     if(actual.length > 1){
       s += '<polyline points="'+pts+'" style="fill:none;stroke:var(--ink);stroke-width:2;'+
            'stroke-linejoin:round;stroke-linecap:round"/>';
     }
     actual.forEach(function(a){
-      s += '<circle cx="'+x(clamp(a.x,0,wk))+'" cy="'+y(a.y)+'" r="4" '+
+      s += '<circle cx="'+x(a.x)+'" cy="'+y(a.y)+'" r="4" '+
            'style="fill:var(--ink);stroke:var(--panel-2);stroke-width:2"/>';
     });
     var last = actual[actual.length-1];
-    s += '<text x="'+(x(clamp(last.x,0,wk)))+'" y="'+(y(last.y)-11)+'" text-anchor="middle" '+
+    s += '<text x="'+x(last.x)+'" y="'+(y(last.y)-11)+'" text-anchor="middle" '+
          'style="font-size:12px;font-weight:700;fill:var(--ink);font-family:var(--f-disp);'+
-         'font-variant-numeric:tabular-nums">'+last.y.toFixed(1)+'</text>';
+         'font-variant-numeric:tabular-nums">'+r1(last.y).toFixed(1)+'</text>';
   }
   s += '<rect id="trajHit" x="'+m.l+'" y="'+m.t+'" width="'+pw+'" height="'+ph+'" style="fill:transparent;cursor:crosshair"/>';
   s += '<line id="trajCross" x1="0" y1="'+m.t+'" x2="0" y2="'+(m.t+ph)+'" style="stroke:var(--ink-3);stroke-width:1" opacity="0"/>';
   s += '<circle id="trajDot" r="4.5" style="fill:var(--accent);stroke:var(--panel-2);stroke-width:2" opacity="0"/>';
 
   var svg = $('#trajSvg');
-  svg.innerHTML = '<title id="trajTitle">'+esc(t('trajTitle', shortDate(C.sd), shortDate(C.ed)))+'</title>' + s;
+  var measuredEnd = extra.length ? ' · '+t('lYours')+' '+shortDate(addDays(C.sd,Math.round(span*7))) : '';
+  svg.innerHTML = '<title id="trajTitle">'+esc(t('trajTitle', shortDate(C.sd), shortDate(C.ed))+measuredEnd)+'</title>' + s;
 
   var band = S.mode==='bulk' ? t('bandBulk') : (S.mode==='keep' ? t('bandKeep') : t('bandDiet'));
   var end  = (S.mode==='keep' || Math.abs(C.dW)<0.05) ? t('endsSame') : t('endsAt', wShow(C.targetKg), wUnit());
   $('#trajNote').innerHTML = esc(t('trajNote', band, end)) +
+    (extra.length ? ' '+esc(t('lPlan')+' · '+shortDate(C.ed)+' · '+wShow(C.targetKg)+' '+wUnit()) : '') +
     (actual.length ? ' <b style="color:var(--ink-2)">' + esc(t('trajActual')) + '</b>' : '');
 
   var hit = $('#trajHit'), cross = $('#trajCross'), dot = $('#trajDot'),
       tip = $('#trajTip'), box = $('#trajBox');
+  tip.classList.remove('on');
   hit.addEventListener('pointermove', function(ev){
     var r = svg.getBoundingClientRect();
     var px = (ev.clientX - r.left)/r.width*W;
-    var tt = clamp((px-m.l)/pw, 0, 1)*wk;
-    var vv = dStart + (dTarget-dStart)*(tt/Math.max(wk,0.01));
+    var tt = clamp((px-m.l)/pw, 0, 1)*span;
+    var point = tt>wk ? extra.reduce(function(a,b){return Math.abs(b.x-tt)<Math.abs(a.x-tt)?b:a;}) : null;
+    if(point) tt=point.x;
+    var vv = point ? point.y : dStart + (dTarget-dStart)*(tt/Math.max(wk,0.01));
     cross.setAttribute('x1', x(tt)); cross.setAttribute('x2', x(tt)); cross.setAttribute('opacity','.55');
     dot.setAttribute('cx', x(tt)); dot.setAttribute('cy', y(vv)); dot.setAttribute('opacity','1');
-    tip.innerHTML = '<b>'+vv.toFixed(1)+' '+wUnit()+'</b><br>'+
-      esc(t('tipWeek', shortDate(addDays(C.sd, Math.round(tt*7))), r1(tt)));
+    tip.innerHTML = '<b>'+(point?esc(t('lYours'))+' ':'')+r1(vv).toFixed(1)+' '+wUnit()+'</b><br>'+
+      esc(t('tipWeek', shortDate(addDays(C.sd, Math.round(tt*7))), point?point.w:r1(tt)));
     tip.classList.add('on');
     var bx = box.getBoundingClientRect();
     var lx = ev.clientX - bx.left + 14;
