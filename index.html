@@ -3637,7 +3637,8 @@ function compute(){
   /* Keep the plan's weekly averages within the original recording period. */
   var lastPlanDay = continuedOn && continuedOn < endKey ? continuedOn : endKey;
   var logWeeks = [];
-  var nWeeks = Math.ceil(weeks);
+  // The end date is a valid weigh-in even when it starts a new week.
+  var nWeeks = datesOk ? Math.floor(dayDiff(sd,parseISO(lastPlanDay))/7)+1 : Math.ceil(weeks);
   for(var lw = 0; lw < nWeeks; lw++){
     var from = addDays(sd, lw*7), to = addDays(from, 6);
     if(datesOk && iso(from) > lastPlanDay) break;
@@ -3655,6 +3656,29 @@ function compute(){
       w: lw, n: vals.length, avg: sum/vals.length,
       from: from, to: to,
       plan: startKg + dW*midFrac
+    });
+  }
+
+  // Keep the chart and pace calculations limited to the original plan.
+  var comparisonWeeks = logWeeks.slice();
+  if(datesOk && lastPlanDay >= startKey && lastPlanDay < todayKey){
+    var trackingStart = addDays(parseISO(lastPlanDay),1);
+    var trackingWeeks = new Map();
+    Object.keys(S.log.entries).sort().forEach(function(key){
+      var kg = S.log.entries[key];
+      if(key <= lastPlanDay || key > todayKey || !journalDate(key) || !Number.isFinite(kg)) return;
+      var offset = Math.floor(dayDiff(trackingStart,parseISO(key))/7);
+      if(!trackingWeeks.has(offset)){
+        var first = addDays(trackingStart,offset*7);
+        trackingWeeks.set(offset,{w:nWeeks+offset,from:first,to:addDays(first,6),n:0,sum:0,plan:null});
+      }
+      var row = trackingWeeks.get(offset);
+      row.sum += kg;
+      row.n++;
+    });
+    trackingWeeks.forEach(function(row){
+      row.avg = row.sum/row.n;
+      comparisonWeeks.push(row);
     });
   }
 
@@ -3727,7 +3751,7 @@ function compute(){
     mealDate:mealDate, mealCycle:mealCycle, foodCycleDay:foodCycleDay,
     liveSplit:liveSplit, liveBlock:liveBlock, isTrain:isTrain,
     blockIdx:blockIdx, todayIdx:todayIdx,
-    logWeeks:logWeeks, logCount:logCount, trend:trend, started:started,
+    logWeeks:logWeeks, comparisonWeeks:comparisonWeeks, logCount:logCount, trend:trend, started:started,
     dayIndex:dayIndex, todayKey:todayKey, recordStatus:recordStatus, continuedOn:continuedOn, planEnded:planEnded,
     fatFloorG:fatFloorG,
     neural:neural, hyper:hyper, strPct:strPct,
@@ -5690,19 +5714,21 @@ function renderRecord(){
 
   /* ── week by week against the plan ── */
   var tb = $('#logBody');
-  if(!C.logWeeks.length){
+  if(!C.comparisonWeeks.length){
     tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--ink-3)">'+esc(t('logEmpty'))+'</td></tr>';
   } else {
-    tb.innerHTML = C.logWeeks.map(function(lw){
+    tb.innerHTML = C.comparisonWeeks.map(function(lw){
+      var cells = '<tr><td class="td-name">'+esc(t('wWeekN', lw.w))+
+        '<em class="liftgrp">'+esc(shortDate(lw.from))+' – '+esc(shortDate(lw.to))+'</em></td>'+
+        '<td>'+lw.n+'/7</td>'+
+        '<td><b>'+wShow(lw.avg)+'</b></td>';
+      if(lw.plan === null) return cells+'<td>—</td><td>—</td></tr>';
       var diff = lw.avg - lw.plan;
       /* "ahead" means the right side of plan, whichever way the plan goes */
       var ahead = C.dW < 0 ? diff < -0.05 : (C.dW > 0 ? diff > 0.05 : Math.abs(diff) < 0.3);
       var behind = C.dW < 0 ? diff > 0.05 : (C.dW > 0 ? diff < -0.05 : false);
       var cls = ahead ? 'delta--up' : (behind ? 'delta--dn' : 'delta--flat');
-      return '<tr><td class="td-name">'+esc(t('wWeekN', lw.w))+
-        '<em class="liftgrp">'+esc(shortDate(lw.from))+' – '+esc(shortDate(lw.to))+'</em></td>'+
-        '<td>'+lw.n+'/7</td>'+
-        '<td><b>'+wShow(lw.avg)+'</b></td>'+
+      return cells+
         '<td>'+wShow(lw.plan)+'</td>'+
         '<td><span class="delta '+cls+'">'+(diff>0?'+':(diff<0?'−':''))+wShow(Math.abs(diff))+'</span></td></tr>';
     }).join('');
