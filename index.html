@@ -877,6 +877,20 @@ button,select,a,summary{transition:background-color .18s ease,border-color .18s 
   .flag__icon{font-size:11px;letter-spacing:.06em;padding:0}
 }
 .app-template-label{display:block;font-size:12px;color:var(--ink-2);margin:6px 0 8px}.app-template-select{width:100%;padding:13px;border:1px solid var(--rule-2);border-radius:12px;background:var(--panel-2);color:var(--ink);font:inherit;margin-bottom:14px}
+#profileSel[hidden]{display:none!important}
+#restoreShortcut{display:block;margin:12px auto;padding:14px 18px;border-radius:12px;background:var(--accent-fill);color:var(--on-accent);border:none;font:inherit;font-weight:600;cursor:pointer}
+#restoreShortcut[hidden]{display:none}
+#phasePanel{margin-bottom:22px}#phasePanel summary{cursor:pointer;padding:12px 0;font-weight:600}
+#phasePanel details{border-top:1px solid var(--rule);margin-top:12px}
+#phasePanel .phase-line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px 0}
+#phasePanel .phase-log{max-height:300px;overflow:auto;font-size:14px;font-variant-numeric:tabular-nums}
+#phasePanel .phase-log>div{border-top:1px solid var(--rule)}
+#phasePanel .phase-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:14px 0}
+#phasePanel input,#phasePanel select{width:100%;padding:10px;min-width:0;background:var(--panel-2);color:var(--ink);border:1px solid var(--rule-2);border-radius:8px;font-size:16px;margin-top:6px}
+#phasePanel button,#newPhase{cursor:pointer;padding:10px 14px;border-radius:10px;background:var(--accent-fill);color:var(--on-accent);border:0;font-weight:600}
+#phaseRestore{padding:14px;background:var(--accent-soft);border-radius:12px;margin-bottom:14px}
+#phaseRestore p{margin-bottom:10px}#phasePanel .hint{line-height:1.6}
+@media(max-width:760px){body[data-screen=stats] #phasePanel{display:block}#phasePanel .phase-form{grid-template-columns:1fr}}
 </style>
 
 <header class="app-mobile app-header wrap"><div><h1 id="appTitle">Load</h1><p id="appSubtitle"></p></div><button type="button" id="appSettings" aria-label="Settings"></button></header>
@@ -895,11 +909,12 @@ button,select,a,summary{transition:background-color .18s ease,border-color .18s 
       <button type="button" id="uMetric" data-i18n="unitMetric" aria-pressed="true">kg · cm</button>
       <button type="button" id="uImperial" data-i18n="unitImperial" aria-pressed="false">lb · ft</button>
     </div>
-    <button type="button" class="linkbtn" id="resetAll" data-i18n="reset">Reset</button>
+    <button type="button" id="newPhase" data-i18n="reset">New phase</button>
   </div>
 </header>
 
 <main class="wrap">
+  <button type="button" id="restoreShortcut" hidden></button>
   <div id="installTip"></div>
 
   <section class="section" id="appHome"></section>
@@ -1224,6 +1239,26 @@ button,select,a,summary{transition:background-color .18s ease,border-color .18s 
   </section>
 
   <!-- ═══ RECORD ═══ -->
+  <section class="section app-settings-section" id="phasePanel">
+    <div class="panel"><div class="panel__bd">
+      <div id="phaseRestore" hidden><p id="restoreInfo"></p><button type="button" id="restoreHistory"></button></div>
+      <h2 id="phaseTitle"></h2>
+      <div id="phaseOverview"></div>
+      <details id="phaseCreate"><summary id="phaseAction"></summary>
+        <p class="hint" id="phaseHelp"></p>
+        <form id="phaseForm">
+          <div class="phase-form">
+            <label><span id="phaseModeLabel"></span><select id="phaseMode"><option value="diet"></option><option value="keep"></option><option value="bulk"></option></select></label>
+            <label><span id="phaseWeightLabel"></span><input id="phaseWeight" required type="number" step="any" inputmode="decimal"></label>
+            <label><span id="phaseTargetLabel"></span><input id="phaseTarget" required type="number" step="any" inputmode="decimal"></label>
+            <label><span id="phaseEndLabel"></span><input id="phaseEnd" required type="date"></label>
+          </div>
+          <button id="phaseSubmit"></button><p role="status" id="phaseStatus"></p>
+        </form>
+      </details>
+      <div id="phaseHistory"></div>
+    </div></div>
+  </section>
   <section class="section app-settings-section">
     <div class="section__hd">
       <h2 data-i18n="secRecord">Your record</h2>
@@ -1234,10 +1269,6 @@ button,select,a,summary{transition:background-color .18s ease,border-color .18s 
       <div class="panel" id="weighPanel">
         <div class="panel__hd"><h3 data-i18n="pnWeighIn">Weigh-in</h3><span class="panel__tag" id="recTag"></span></div>
         <div class="panel__bd">
-          <div id="profileRow" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px">
-            <button type="button" class="linkbtn" id="profileAdd" data-i18n="bAddPerson"></button>
-            <button type="button" class="linkbtn" id="profileDel" data-i18n="bDelPerson"></button>
-          </div>
           <div id="startRow" style="margin-bottom:10px"></div>
           <p class="hint" id="startHelp" style="margin-bottom:14px"></p>
           <div id="weighBox"></div>
@@ -1794,7 +1825,7 @@ var EN = {
 
 
   tagline:'Calorie & strength planner',
-  unitMetric:'kg · cm', unitImperial:'lb · ft', reset:'Reset',
+  unitMetric:'kg · cm', unitImperial:'lb · ft', reset:'New phase',
 
   secPlan:'Your plan', secLands:'Where this lands you',
   secStrength:'Strength after the plan', secStrengthSpec:'estimated 1RM',
@@ -2385,7 +2416,7 @@ var ZH = {
 
 
   tagline:'热量与力量规划器',
-  unitMetric:'公斤 · 厘米', unitImperial:'磅 · 英尺', reset:'重置',
+  unitMetric:'公斤 · 厘米', unitImperial:'磅 · 英尺', reset:'新阶段',
 
   secPlan:'你的方案', secLands:'最终会到哪里',
   secStrength:'计划结束后的力量', secStrengthSpec:'预估 1RM',
@@ -2926,7 +2957,7 @@ function defaults(){
     startDate: iso(today), endDate: iso(addDays(today,84)),
     cheatKcal:800, proteinPerKg:2.0,
     name:'', usdaKey:'', log:{started:null, entries:{}}, trainingLog:[], workouts:[], workoutDraft:null, trainingUnit:null, routineSets:{},
-    kcalOverride:null, kcalSource:'plan',
+    kcalOverride:null, kcalSource:'plan', phaseHistory:[],
     dayType:'train', foodCycleDay:'medium', foodDate:null, nutritionLog:{},
     activeMeal:'m1', planBlock:null, mealMode:'day', lastExport:null,
     meals:[
@@ -3100,6 +3131,7 @@ function syncProject(s){
   var out=Object.create(null),put=function(k,v){if(v!==undefined)out[k]={value:JSON.parse(JSON.stringify(v))};};
   syncConfigKeys().forEach(function(k){put('config/'+k,s[k]);});
   put('log/started',s.log&&s.log.started);
+  (s.phaseHistory||[]).forEach(function(p){put('phase/'+p.id,p);});
   put('log/continuedOn',s.log&&s.log.continuedOn);
   Object.entries(s.log&&s.log.entries||{}).forEach(function(e){put('weight/'+e[0],e[1]);});
   (s.workouts||[]).forEach(function(w){put('workout/'+w.id,w);});
@@ -3144,6 +3176,7 @@ function syncMerge(base,local,remote,decisions){
 function syncApplyRecords(state,records){
   var out=JSON.parse(JSON.stringify(state)),d=defaults();
   out.nutritionLog={};
+  out.phaseHistory=[];
   out.log={started:null,entries:{}};out.workouts=[];out.trainingLog=[];out.custom=[];out.routineSets={};out.lifts=JSON.parse(JSON.stringify(d.lifts));out.meals=JSON.parse(JSON.stringify(d.meals));
   syncConfigKeys().forEach(function(k){out[k]=d[k];});
   Object.keys(records).forEach(function(k){var rec=records[k];if(syncDeleted(rec))return;var v=rec.value,split=k.indexOf('/'),type=k.slice(0,split),id=k.slice(split+1);
@@ -3151,6 +3184,7 @@ function syncApplyRecords(state,records){
     if(v!==undefined)v=JSON.parse(JSON.stringify(v));
     if(type==='config'&&syncConfigKeys().indexOf(id)>=0)out[id]=v;
     else if(k==='log/started')out.log.started=v;
+    else if(type==='phase'&&v&&v.id===id&&journalDate(v.startDate)&&journalDate(v.closedOn))out.phaseHistory.push(v);
     else if(k==='log/continuedOn'&&journalDate(v))out.log.continuedOn=v;
     else if(type==='weight'&&journalDate(id)&&typeof v==='number'&&isFinite(v)&&v>=20&&v<=400)out.log.entries[id]=v;
     else if(type==='workout'&&v&&v.id===id)out.workouts.push(v);
@@ -3256,6 +3290,7 @@ function importState(text){
   var d = defaults();
   for(var k in o) if(Object.prototype.hasOwnProperty.call(d, k)) d[k] = o[k];
   S = d;
+  if(!Array.isArray(S.phaseHistory)) S.phaseHistory=[];
   if(!S.log || typeof S.log !== 'object') S.log = {started:null, entries:{}};
   if(!S.log.entries) S.log.entries = {};
   if(!Array.isArray(S.custom)) S.custom = [];
@@ -3271,6 +3306,7 @@ function adoptState(o){
   var d = defaults();
   for(var k in o){ if(Object.prototype.hasOwnProperty.call(d,k)) d[k] = o[k]; }
   S = d;
+  if(!Array.isArray(S.phaseHistory)) S.phaseHistory=[];
   if(!Array.isArray(S.custom)) S.custom = [];
   S.trainingLog = cleanTrainingLog(S.trainingLog);
   S.workouts = cleanWorkouts(S.workouts);
@@ -3806,6 +3842,7 @@ function render(){
   renderMeals();
   renderApp();
   renderCloud();
+  renderPhases();
   save();
   }finally{
     renderInProgress=false;
@@ -4760,29 +4797,12 @@ on('#foodSearch','input', renderFoodGrid);
 
 $('#profileSel').addEventListener('change', function(e){
   var v = e.target.value;
-  if(v === '__new'){ addProfile(); return; }
-  if(v !== P.active) switchProfile(v);
+  if(v !== P.active && P.list.some(function(p){return p.id===v;})) switchProfile(v);
 });
-on('#profileAdd','click', addProfile);
-on('#profileDel','click', function(){
-  if(P.list.length < 2) return;
-  var i = P.list.indexOf(activeProfile());
-  if(!confirm(t('pConfirmDelPerson', profileLabel(P.list[i], i)))) return;
-  try{ localStorage.removeItem(activeKey()); }catch(e){}
-  P.list.splice(i, 1);
-  P.active = P.list[Math.max(0, i - 1)].id;
-  saveProfiles();
-  S = defaults(); load();
-  L = (S.lang === 'zh') ? 'zh' : 'en';
-  C = compute(); solveDay(); render();
-});
-on('#resetAll','click', function(){
-  if(!confirm(t('pConfirmReset'))) return;
-  cloudPauseReplacement();
-  var keepLang = S.lang;
-  S = defaults(); S.lang = keepLang; L = keepLang;
-  try{ localStorage.removeItem(activeKey()); }catch(e){}
-  render();
+on('#newPhase','click',function(){
+  appGo('settings');
+  $('#phaseCreate').open=true;
+  $('#phasePanel').scrollIntoView({block:'start'});
 });
 window.addEventListener('resize', function(){ if(C) renderTrajectory(); });
 
@@ -4999,6 +5019,17 @@ on('#cloudPasswordSave','click',async function(){
   finally{password='';if(ctx.current()){cloud.authBusy=false;renderCloudStatus();cloudQueue();}}
 });
 on('#cloudEnable','click',function(){
+  if(recoveryCandidate()){
+    renderPhases();$('#phaseRestore').scrollIntoView({block:'center'});return;
+  }
+  // Reconnecting a replaced profile must never turn missing history into deletions.
+  if(cloud.meta.base){
+    var local=syncProject(S),base=Object.assign({},cloud.meta.base);
+    Object.keys(base).forEach(function(k){
+      if(/^(weight|workout|legacy|nutrition|phase)\//.test(k)&&!local[k])delete base[k];
+    });
+    cloud.meta.base=base;
+  }
   try{cloudRecovery();cloud.meta.enabled=true;cloudWrite('meta',cloud.meta);cloudSetStatus('sPending');renderCloud();cloudSync();}catch(e){cloud.meta.enabled=false;cloudSetStatus('sStorageError');renderCloud();}
 });
 on('#cloudNow','click',cloudSync);
@@ -5632,6 +5663,107 @@ function focusTodayWeighIn(){
   if(input) input.focus({preventScroll:true});
 }
 
+function recoveryCandidate(){
+  if(cloud.meta.enabled || !cloud.meta.base || S.log.started || S.workouts.length ||
+     Object.keys(S.log.entries).length || S.phaseHistory.length || S.workoutDraft ||
+     S.custom.length || Object.keys(S.nutritionLog).length || S.trainingLog.length)return null;
+  var copy=cloudRead('recovery'), candidate=copy&&copy.state;
+  if(!candidate || !candidate.log || !(Object.keys(candidate.log.entries||{}).length || (candidate.workouts||[]).length))
+    candidate=syncApplyRecords(S,cloud.meta.base);
+  return (candidate.workouts||[]).length || Object.keys(candidate.log.entries||{}).length ? candidate : null;
+}
+function phaseName(mode){
+  return ({diet:L==='zh'?'减脂':'Cut',keep:L==='zh'?'维持':'Maintain',bulk:L==='zh'?'增肌':'Bulk'})[mode]||'';
+}
+function renderPhases(){
+  var zh=L==='zh',unit=wUnit(),candidate=recoveryCandidate();
+  var label=function(id,cn,en){$('#'+id).textContent=zh?cn:en;};
+  $('#phaseRestore').hidden=!candidate;
+  $('#restoreShortcut').hidden=!candidate;
+  if(candidate){
+    var count=Object.keys(candidate.log.entries||{}).length, workouts=(candidate.workouts||[]).length;
+    label('restoreInfo','找到重置前的本机副本 · '+count+' 条体重 · '+workouts+' 次训练。恢复后可在云同步中重新开启同步。',
+      'Saved copy found · '+count+' weigh-ins · '+workouts+' workouts. Enable sync again after restoring.');
+    label('restoreHistory','恢复之前的记录','Restore previous records');
+    $('#restoreShortcut').textContent=$('#restoreHistory').textContent+' · '+count+(zh?' 条体重':' weigh-ins')+' · '+workouts+(zh?' 次训练':' workouts');
+  }
+  label('phaseTitle','我的阶段','My phases');
+  label('phaseAction','开始新阶段','Start a new phase');
+  label('phaseHelp','从今天开始新阶段，之前的阶段归档到昨天。保留体重、训练、食谱和饮食历史，热量目标重新计算。',
+    'Start today and archive the previous phase through yesterday. Keep all weigh-ins, workouts, meals and nutrition history. Recalculate the calorie target.');
+  label('phaseModeLabel','目标','Goal');
+  label('phaseWeightLabel','起始体重 · '+unit,'Starting weight · '+unit);
+  label('phaseTargetLabel','目标体重 · '+unit,'Goal weight · '+unit);
+  label('phaseEndLabel','计划结束日','Target date');
+  label('phaseSubmit','保存并开始','Save and start');
+  Array.from($('#phaseMode').options).forEach(function(o){o.textContent=phaseName(o.value);});
+  var dates=Object.keys(S.log.entries).filter(function(d){return journalDate(d)&&d<=C.todayKey&&Number.isFinite(S.log.entries[d]);}).sort();
+  var latest=dates.length?S.log.entries[dates[dates.length-1]]:S.weightKg;
+  var form=$('#phaseForm'),context=P.active+'|'+unit+'|'+S.startDate+'|'+C.todayKey;
+  if(!$('#phaseCreate').open || form.dataset.context!==context){
+    form.dataset.context=context;
+    $('#phaseMode').value='keep';
+    $('#phaseWeight').value=$('#phaseTarget').value=wShow(latest,2);
+    $('#phaseTarget').disabled=true;
+    $('#phaseEnd').min=iso(addDays(today,7));
+    $('#phaseEnd').value=iso(addDays(today,84));
+    $('#phaseStatus').textContent='';
+  }
+  var overview=$('#phaseOverview');
+  overview.textContent=(C.started?phaseName(S.mode)+' · '+S.startDate+' → '+S.endDate+' · '+wShow(S.startKg)+' → '+wShow(C.targetKg)+' '+unit:(zh?'尚未开始记录':'No active phase'));
+  var open=new Set(Array.from(document.querySelectorAll('#phaseHistory details[open]')).map(function(el){return el.dataset.phase;}));
+  function history(id,title,from,to,plan){
+    var ds=dates.filter(function(d){return d>=from&&d<=to;});
+    var sessions=S.workouts.filter(function(w){return w.date>=from&&w.date<=to;});
+    var all=Array.from(new Set(ds.concat(sessions.map(function(w){return w.date;})))).sort().reverse();
+    var change=ds.length>1?' · '+wShow(S.log.entries[ds[0]])+' → '+wShow(S.log.entries[ds[ds.length-1]])+' '+unit:'';
+    var stats=ds.length+(zh?' 次称重':' weigh-ins')+' · '+sessions.length+(zh?' 次训练':' workouts')+change;
+    return '<details data-phase="'+esc(id)+'" '+(open.has(id)?'open':'')+'><summary>'+esc(title)+'<p class="hint">'+esc(stats)+'</p></summary>'+
+      (plan?'<p class="hint">'+esc(plan)+'</p>':'')+'<div class="phase-log">'+all.map(function(d){
+        var names=sessions.filter(function(w){return w.date===d;}).map(function(w){return w.name||t('jWorkout');});
+        return '<div class="phase-line"><span>'+esc(d)+'</span><b>'+(Number.isFinite(S.log.entries[d])?wShow(S.log.entries[d])+' '+unit:'—')+'</b><span>'+esc(names.join(' · '))+'</span></div>';
+      }).join('')+'</div></details>';
+  }
+  $('#phaseHistory').innerHTML=history('all',zh?'全部记录':'All records','',C.todayKey,'')+
+    S.phaseHistory.slice().sort(function(a,b){return b.closedOn.localeCompare(a.closedOn);}).map(function(p){
+      return history(p.id,phaseName(p.mode)+' · '+p.startDate+' → '+p.closedOn,p.startDate,p.closedOn,
+        (zh?'原计划至 ':'Planned through ')+p.endDate+' · '+wShow(p.startKg)+' → '+wShow(p.targetKg)+' '+unit+' · '+p.kcal+' kcal');
+    }).join('');
+}
+on('#phaseMode','change',function(){
+  $('#phaseTarget').disabled=this.value==='keep';
+  $('#phaseTarget').value=this.value==='keep'?$('#phaseWeight').value:'';
+});
+on('#phaseWeight','input',function(){if($('#phaseTarget').disabled)$('#phaseTarget').value=this.value;});
+on('#restoreShortcut','click',function(){$('#restoreHistory').click();});
+on('#restoreHistory','click',function(){
+  var candidate=recoveryCandidate();if(!candidate)return;
+  if(!confirm(L==='zh'?'用保存的副本恢复当前档案？同步将保持暂停。':'Restore this saved copy? Sync will remain paused.'))return;
+  try{cloudWrite('beforeRestore',S);}catch(e){cloudSetStatus('sStorageError');return;}
+  adoptState(candidate);L=S.lang==='zh'?'zh':'en';$('#phaseCreate').open=false;
+  C=compute();render();healthLoad(false);
+  appGo('settings');$('#phasePanel').scrollIntoView({block:'center'});
+});
+on('#phaseForm','submit',function(ev){
+  ev.preventDefault();
+  var zh=L==='zh',mode=$('#phaseMode').value,start=wIn(Number($('#phaseWeight').value)),goal=mode==='keep'?start:wIn(Number($('#phaseTarget').value)),end=$('#phaseEnd').value;
+  var status=$('#phaseStatus'),now=parseISO(iso(new Date())),key=iso(now);
+  if(recoveryCandidate()){status.textContent=zh?'请先恢复之前的记录。':'Restore the saved records first.';return;}
+  if(C.started&&S.startDate>=key){status.textContent=zh?'今天已有阶段，请在当前计划中调整目标。':'A phase already starts today or later. Edit the current plan.';return;}
+  if(!journalDate(end)||dayDiff(now,parseISO(end))<7||!(start>=30&&start<=400&&goal>=30&&goal<=400)||
+     (mode==='diet'&&goal>=start)||(mode==='bulk'&&goal<=start)){
+    status.textContent=zh?'请检查日期和体重。减脂目标需低于起始体重，增肌目标需高于起始体重。':'Check dates and weights. Cut targets must be lower and bulk targets higher.';return;
+  }
+  if(!confirm((zh?'开始新阶段并保留已有记录？':'Start a new phase and keep all records?')+'\n'+phaseName(mode)+' · '+key+' → '+end+' · '+wShow(start)+' → '+wShow(goal)+' '+wUnit()))return;
+  try{cloudWrite('beforePhase',S);}catch(e){status.textContent=t('sStorageError');return;}
+  if(C.started)S.phaseHistory.push({id:journalId(),mode:S.mode,startDate:S.startDate,endDate:S.endDate,
+    closedOn:iso(addDays(now,-1)),startKg:S.startKg,targetKg:C.targetKg,kcal:Math.round(C.intake)});
+  Object.assign(S,{mode:mode,startDate:key,endDate:end,startKg:start,startPinned:true,targetKg:goal,
+    weightKg:S.log.entries[key]||start,kcalOverride:null,kcalSource:'plan',planBlock:null,foodDate:null});
+  S.log.started=key;delete S.log.continuedOn;
+  $('#phaseCreate').open=false;
+  render();
+});
 function renderRecord(){
   var started = C.started;
 
@@ -5865,11 +5997,11 @@ function renderRecordName(){
 function renderProfileSwitcher(){
   var sel = $('#profileSel');
   if(!sel) return;
+  sel.hidden=P.list.length<2;
   sel.innerHTML = P.list.map(function(pr, i){
     return '<option value="' + esc(pr.id) + '"' + (pr.id === P.active ? ' selected' : '') + '>' +
            esc(profileLabel(pr, i)) + '</option>';
-  }).join('') + '<option value="__new">' + esc(t('oNewPerson')) + '</option>';
-  $('#profileDel').style.display = P.list.length > 1 ? '' : 'none';
+  }).join('');
 }
 
 /* Switching people is a full swap: persist what is on screen, then load the
@@ -5883,16 +6015,6 @@ function switchProfile(id){
   IDB_OK = null;
   C = compute(); solveDay(); render();
   loadFromIdbIfBetter();
-}
-function addProfile(){
-  save();
-  var id = newProfileId();
-  P.list.push({id:id, name:''});
-  P.active = id; saveProfiles();
-  var lang = S.lang;
-  S = defaults(); S.lang = lang;
-  L = (S.lang === 'zh') ? 'zh' : 'en';
-  C = compute(); solveDay(); render();
 }
 
 /* ══ adding a food ═════════════════════════════════════════════════════

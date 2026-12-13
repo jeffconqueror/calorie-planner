@@ -20,7 +20,9 @@ const assert=require('assert'),fs=require('fs'),http=require('http'),path=requir
  await page.locator('#journalHistory summary').click();await page.locator('[data-j-action="repeat"]').click();assert.equal(Number(await page.locator('[data-j-set="weightKg"]').inputValue()),60);assert.equal(await page.locator('[data-j-set="done"]').isChecked(),false);
  await page.locator('[data-j-action="discard"]').click();
  await page.locator('#journalHistory summary').click();await page.locator('[data-j-action="edit"]').click();await page.locator('[data-j-set="weightKg"]').fill('65');await page.locator('[data-j-action="finish"]').click();assert.equal(await page.locator('#journalHistory details').count(),1);
- const firstProfile=await page.locator('#profileSel').inputValue();await page.locator('#profileSel').selectOption('__new');assert.equal(await page.locator('#journalHistory details').count(),0);assert.equal(await page.locator('#journalEditor').isVisible(),false);
+ const firstProfile=await page.locator('#profileSel').inputValue();
+ await page.evaluate(()=>{const p=JSON.parse(localStorage['load-profiles']);p.list.push({id:'existing',name:'Existing'});localStorage['load-profiles']=JSON.stringify(p);});
+ await page.reload();await page.locator('#profileSel').selectOption('existing');assert.equal(await page.locator('#journalHistory details').count(),0);assert.equal(await page.locator('#journalEditor').isVisible(),false);
  await page.locator('#profileSel').selectOption(firstProfile);assert.equal(await page.locator('#journalHistory details').count(),1);
  const json={unit:'lb',customEx:[{id:'x',n:'Imported row'}],workouts:[{id:'import1',d:'2026-10-14',entries:[{id:'x',sets:[{w:100,r:10,done:true}]}]}]};
  await page.locator('summary[data-i18n="jImport"]').click();await page.locator('#journalImportFile').setInputFiles({name:'opengym.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(json))});await page.locator('#journalImportApply').click();assert.equal(await page.locator('#journalHistory details').count(),2);

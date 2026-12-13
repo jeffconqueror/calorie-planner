@@ -53,7 +53,7 @@ const fs=require('fs'),http=require('http'),assert=require('assert');
  await linkPhone.p.goto(origin+'/#access_token=wrong-email&refresh_token=wrong-refresh');await expect(linkPhone.p.locator('#cloudStatus')).toContainText('Login link is invalid');assert.equal(await linkPhone.p.locator('#cloudConnected').isVisible(),false,'different verified email is rejected');await linkPhone.c.close();requests=0;
  const pc=await context(false),phone=await context(true);
  const date=await pc.p.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
- await backup(pc,{lang:'en',kcalOverride:1950,log:{started:date,entries:{[date]:77.2}},usdaKey:'local-private-key',mealMode:'day',meals:[{key:'m1',share:100,items:[{id:'oats',g:100,lock:true}]},{key:'m2',share:0,items:[]},{key:'m3',share:0,items:[]},{key:'pw',share:0,items:[]}]});
+ await backup(pc,{lang:'en',kcalOverride:1950,startDate:'2025-12-01',log:{started:'2025-12-01',entries:{[date]:77.2}},usdaKey:'local-private-key',mealMode:'day',meals:[{key:'m1',share:100,items:[{id:'oats',g:100,lock:true}]},{key:'m2',share:0,items:[]},{key:'m3',share:0,items:[]},{key:'pw',share:0,items:[]}]});
  await backup(phone,{lang:'en',workouts:[{id:'phone-workout',date,name:'Phone workout',exercises:[{key:'',name:'Bench',sets:[{weightKg:60,reps:8,done:true,warmup:false,rir:2}]}]}]});
  assert.equal(requests,0,'app does not contact cloud before login even with preset configuration');
  await pc.p.locator('#healthDate').fill(date);for(const [id,value] of [['Kcal','1950'],['Protein','154'],['Carbs','190'],['Fat','63']])await pc.p.locator('#health'+id).fill(value);
@@ -86,10 +86,19 @@ const fs=require('fs'),http=require('http'),assert=require('assert');
  await phone.c.setOffline(true);await pc.p.locator('#journalHistory summary').click();await pc.p.locator('#journalHistory [data-j-action="delete"]').click();await sync(pc);await phone.c.setOffline(false);await sync(phone);assert.equal((await exportState(phone)).workouts.length,0);
  // A late response after switching profiles must not import someone else's data.
  let release;holdRead=new Promise(r=>release=r);const reached=new Promise(r=>readReached=r);
- await pc.p.locator('#cloudNow').click();await reached;await pc.p.locator('#profileSel').selectOption('__new');release();await pc.p.waitForTimeout(150);
+ await pc.p.evaluate(()=>{const p=JSON.parse(localStorage['load-profiles']);p.list.push({id:'existing',name:'Existing'});localStorage['load-profiles']=JSON.stringify(p);});
+ await pc.p.reload();await pc.p.locator('#cloudNow').click();await reached;await pc.p.locator('#profileSel').selectOption('existing');release();await pc.p.waitForTimeout(150);
  assert.equal((await exportState(pc)).workouts.length,0);assert.equal((await exportState(pc)).log.entries[date],undefined);assert.equal(await pc.p.locator('#cloudConnected').isVisible(),false);
  // Restore pauses sync; no reset/restore silently propagates deletions.
  await backup(phone,{lang:'en',log:{started:null,entries:{}},workouts:[]});await expect(phone.p.locator('#cloudStatus')).toContainText('paused');await expect(phone.p.locator('#cloudEnable')).toBeVisible();
+ await phone.p.locator('#cloudEnable').click();await expect(phone.p.locator('#restoreHistory')).toBeVisible();
+ await phone.p.reload();await phone.p.locator('#restoreShortcut').click();await sync(phone,true);
+ assert.equal((await exportState(phone)).log.entries[date],76.9);
+ assert.equal(documents.get(uid).document.records['weight/'+date].value,76.9);
+ await phone.p.locator('#phaseCreate summary').click();await phone.p.locator('#phaseSubmit').click();await sync(phone);
+ assert.equal(Object.keys(documents.get(uid).document.records).filter(k=>k.startsWith('phase/')).length,1);
+ await pc.p.locator('#profileSel').selectOption({index:0});await sync(pc);
+ const synced=await exportState(pc);assert.equal(synced.phaseHistory.length,1);assert.equal(synced.log.entries[date],76.9);
  fs.mkdirSync('artifacts',{recursive:true});await phone.p.locator('#cloudPanel').screenshot({path:'artifacts/cloud-sync-mobile.png'});
  assert.deepEqual(errors,[]);console.log('Two-device browser sync: explicit opt-in, private fields, first merge, offline edits, CAS retry, conflict resolution, deletion propagation, profile race and restore pause passed');
  }finally{await browser.close();await new Promise(r=>server.close(r));}
